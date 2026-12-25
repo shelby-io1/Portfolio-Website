@@ -1,5 +1,7 @@
-import { useEffect, useRef, useCallback } from "react";
-import { motion, useScroll, useTransform, useMotionValue, useSpring } from "framer-motion";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { motion, AnimatePresence, useScroll, useTransform, useMotionValue, useSpring } from "framer-motion";
+import AdminModal from "./components/AdminModal";
+import { loadSavedProjects, saveProjects, STORAGE_KEYS } from "./utils/githubProjects";
 
 /* ─────────────────────────────────────────────────────────────
    GLOBAL STYLES (injected via <style>)
@@ -656,50 +658,29 @@ function ServicesSection() {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   SECTION 5: Projects
+   SECTION 5: Projects (5-per-page Carousel)
 ───────────────────────────────────────────────────────────── */
-const PROJECTS = [
-  {
-    num: "01",
-    name: "Cineverse",
-    category: "Movie Ticket Booking App",
-    desc: "A full-featured cinema booking experience — browse movies, pick seats, and checkout seamlessly.",
-    link: "https://github.com/shelby-io1/Cineverse-Movie-Ticket-Booking",
-    accent: "#E50914",
-    tags: ["React", "UI/UX", "Booking System"],
-  },
-  {
-    num: "02",
-    name: "Smart Student Companion",
-    category: "AI-Powered Study Tool",
-    desc: "An AI-integrated study assistant that helps students organise notes, quiz themselves, and track progress.",
-    link: "https://github.com/shelby-io1/Smart-Student-Companion",
-    accent: "#4F46E5",
-    tags: ["AI", "Education", "Productivity"],
-  },
-  {
-    num: "03",
-    name: "QuickBite",
-    category: "Food Delivery App",
-    desc: "A fast, intuitive food delivery app with real-time order tracking, smart restaurant discovery, and one-tap reorders.",
-    link: "https://github.com/shelby-io1/QuickBite-Food-Delivery-App",
-    accent: "#F97316",
-    tags: ["App Dev", "Real-time", "Maps"],
-  },
-  {
-    num: "04",
-    name: "FitTrack",
-    category: "Fitness & Wellness App",
-    desc: "A personal fitness companion for logging workouts, visualising progress, and staying accountable to your health goals.",
-    link: "https://github.com/shelby-io1/FitTrack-Fitness-App",
-    accent: "#10B981",
-    tags: ["Health", "Data Viz", "Mobile"],
-  },
-];
+const PROJECTS_PER_PAGE = 5;
 
-function ProjectCard({ project }) {
+const carouselVariants = {
+  enter: (direction) => ({
+    x: direction > 0 ? 80 : -80,
+    opacity: 0,
+  }),
+  center: {
+    x: 0,
+    opacity: 1,
+  },
+  exit: (direction) => ({
+    x: direction > 0 ? -80 : 80,
+    opacity: 0,
+  }),
+};
+
+function ProjectCard({ project, displayNum }) {
   return (
     <div style={{
+      position: "relative",
       width: "100%",
       margin: "0 auto 2rem auto",
       maxWidth: "calc(100% - 1rem)",
@@ -726,7 +707,7 @@ function ProjectCard({ project }) {
             className="font-black"
             style={{ fontSize: "clamp(2rem, 7vw, 100px)", color: project.accent, lineHeight: 0.85, minWidth: "2.5ch", paddingLeft: "0.75rem" }}
           >
-            {project.num}
+            {displayNum}
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <p style={{ color: "#D7E2EA", opacity: 0.45, textTransform: "uppercase", letterSpacing: "0.14em", fontSize: "clamp(0.7rem, 1vw, 0.85rem)" }}>
@@ -837,7 +818,152 @@ function ProjectCard({ project }) {
   );
 }
 
-function ProjectsSection() {
+function CarouselControls({ currentPage, totalPages, startIdx, endIdx, totalProjects, onGoToPage, scrollToTopOnChange = false }) {
+  const go = (nextPage) => {
+    if (nextPage < 0 || nextPage >= totalPages || nextPage === currentPage) return;
+    onGoToPage(nextPage, nextPage > currentPage ? 1 : -1);
+    if (scrollToTopOnChange) {
+      document.getElementById("projects")?.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        flexWrap: "wrap",
+        gap: "1rem",
+        maxWidth: "calc(100% - 1rem)",
+        margin: "0 auto",
+      }}
+    >
+      <p
+        style={{
+          color: "rgba(215,226,234,0.5)",
+          fontSize: "clamp(0.72rem, 1vw, 0.88rem)",
+          letterSpacing: "0.1em",
+          textTransform: "uppercase",
+          fontWeight: 400,
+        }}
+      >
+        Showing <span style={{ color: "#D7E2EA", fontWeight: 600 }}>{startIdx + 1}–{endIdx}</span> of{" "}
+        <span style={{ color: "#D7E2EA", fontWeight: 600 }}>{totalProjects}</span>{" "}
+        {totalProjects === 1 ? "Project" : "Projects"}
+      </p>
+
+      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+        {/* Prev button */}
+        <button
+          type="button"
+          onClick={() => go(currentPage - 1)}
+          disabled={currentPage === 0}
+          aria-label="Previous projects page"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.35rem",
+            padding: "0.5rem 1rem",
+            borderRadius: "9999px",
+            border: "1px solid rgba(215,226,234,0.2)",
+            background: currentPage === 0 ? "rgba(215,226,234,0.02)" : "rgba(215,226,234,0.05)",
+            color: currentPage === 0 ? "rgba(215,226,234,0.25)" : "#D7E2EA",
+            fontSize: "clamp(0.7rem, 0.95vw, 0.82rem)",
+            textTransform: "uppercase",
+            letterSpacing: "0.1em",
+            fontFamily: "'Kanit', sans-serif",
+            cursor: currentPage === 0 ? "not-allowed" : "pointer",
+            transition: "border-color 0.2s, background 0.2s",
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+          Prev
+        </button>
+
+        {/* Page indicators */}
+        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+          {Array.from({ length: totalPages }, (_, idx) => {
+            const active = idx === currentPage;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => go(idx)}
+                aria-label={`Go to page ${idx + 1}`}
+                aria-current={active ? "page" : undefined}
+                style={{
+                  minWidth: "34px",
+                  height: "34px",
+                  padding: "0 0.5rem",
+                  borderRadius: "9999px",
+                  border: active ? "1px solid rgba(182,0,168,0.8)" : "1px solid rgba(215,226,234,0.16)",
+                  background: active
+                    ? "linear-gradient(135deg, #B600A8 0%, #7621B0 100%)"
+                    : "rgba(215,226,234,0.04)",
+                  color: active ? "#fff" : "rgba(215,226,234,0.65)",
+                  fontSize: "0.8rem",
+                  fontWeight: active ? 600 : 400,
+                  fontFamily: "'Kanit', sans-serif",
+                  cursor: "pointer",
+                  boxShadow: active ? "0 0 16px rgba(182,0,168,0.4)" : "none",
+                  transition: "all 0.2s ease",
+                }}
+              >
+                {idx + 1}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Next button */}
+        <button
+          type="button"
+          onClick={() => go(currentPage + 1)}
+          disabled={currentPage >= totalPages - 1}
+          aria-label="Next projects page"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.35rem",
+            padding: "0.5rem 1rem",
+            borderRadius: "9999px",
+            border: "1px solid rgba(215,226,234,0.2)",
+            background: currentPage >= totalPages - 1 ? "rgba(215,226,234,0.02)" : "rgba(215,226,234,0.05)",
+            color: currentPage >= totalPages - 1 ? "rgba(215,226,234,0.25)" : "#D7E2EA",
+            fontSize: "clamp(0.7rem, 0.95vw, 0.82rem)",
+            textTransform: "uppercase",
+            letterSpacing: "0.1em",
+            fontFamily: "'Kanit', sans-serif",
+            cursor: currentPage >= totalPages - 1 ? "not-allowed" : "pointer",
+            transition: "border-color 0.2s, background 0.2s",
+          }}
+        >
+          Next
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ProjectsSection({ projects }) {
+  const [pageState, setPageState] = useState({ page: 0, direction: 1 });
+  const totalPages = Math.max(1, Math.ceil(projects.length / PROJECTS_PER_PAGE));
+  const safePage = Math.min(pageState.page, totalPages - 1);
+
+  const startIdx = safePage * PROJECTS_PER_PAGE;
+  const visibleProjects = projects.slice(startIdx, startIdx + PROJECTS_PER_PAGE);
+  const endIdx = startIdx + visibleProjects.length;
+
+  const handleGoToPage = (nextPage, direction) => {
+    setPageState({ page: nextPage, direction });
+  };
+
   return (
     <section
       id="projects"
@@ -846,6 +972,7 @@ function ProjectsSection() {
         zIndex: 10,
         position: "relative",
         scrollMarginTop: "100px",
+        overflowX: "clip",
       }}
       className="px-6 sm:px-10 md:px-16 pt-8 sm:pt-12 md:pt-20 pb-8 sm:pb-12 md:pb-20"
     >
@@ -854,16 +981,62 @@ function ProjectsSection() {
           className="hero-heading font-black uppercase text-center leading-none tracking-tight"
           style={{
             fontSize: "clamp(3rem, 12vw, 160px)",
-            marginBottom: "clamp(1.25rem, 3vw, 3rem)",
+            marginBottom: "clamp(1.25rem, 3vw, 2.5rem)",
           }}
         >
           Projects
         </h2>
       </FadeIn>
 
-      {PROJECTS.map((project) => (
-        <ProjectCard key={project.num} project={project} />
-      ))}
+      {/* Top carousel bar */}
+      {projects.length > 0 && (
+        <div style={{ marginBottom: "clamp(1.5rem, 3vw, 2.5rem)" }}>
+          <CarouselControls
+            currentPage={safePage}
+            totalPages={totalPages}
+            startIdx={startIdx}
+            endIdx={endIdx}
+            totalProjects={projects.length}
+            onGoToPage={handleGoToPage}
+          />
+        </div>
+      )}
+
+      {/* Carousel slide viewport */}
+      <AnimatePresence mode="wait" custom={pageState.direction}>
+        <motion.div
+          key={`${safePage}-${projects.length}`}
+          custom={pageState.direction}
+          variants={carouselVariants}
+          initial="enter"
+          animate="center"
+          exit="exit"
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        >
+          {visibleProjects.map((project, i) => (
+            <ProjectCard
+              key={project.id || project.link || startIdx + i}
+              project={project}
+              displayNum={String(startIdx + i + 1).padStart(2, "0")}
+            />
+          ))}
+        </motion.div>
+      </AnimatePresence>
+
+      {/* Bottom carousel bar (when more than 1 page) */}
+      {totalPages > 1 && (
+        <div style={{ marginTop: "clamp(1rem, 2.5vw, 2rem)" }}>
+          <CarouselControls
+            currentPage={safePage}
+            totalPages={totalPages}
+            startIdx={startIdx}
+            endIdx={endIdx}
+            totalProjects={projects.length}
+            onGoToPage={handleGoToPage}
+            scrollToTopOnChange
+          />
+        </div>
+      )}
     </section>
   );
 }
@@ -871,7 +1044,7 @@ function ProjectsSection() {
 /* ─────────────────────────────────────────────────────────────
    SECTION 6: Contact / Footer
 ───────────────────────────────────────────────────────────── */
-function ContactSection() {
+function ContactSection({ onOpenAdmin, isAdminAuthenticated }) {
   return (
     <section
       id="contact"
@@ -1078,6 +1251,53 @@ function ContactSection() {
                   <circle cx="4" cy="4" r="2"/>
                 </svg>
               </a>
+
+              {/* Admin Access */}
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                title={isAdminAuthenticated ? "Admin Panel (Signed In)" : "Admin Access"}
+                aria-label="Admin Access"
+                style={{
+                  position: "relative",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "clamp(38px, 8vw, 48px)",
+                  height: "clamp(38px, 8vw, 48px)",
+                  borderRadius: "9999px",
+                  border: isAdminAuthenticated
+                    ? "1px solid rgba(182,0,168,0.65)"
+                    : "1px solid rgba(215,226,234,0.2)",
+                  background: isAdminAuthenticated
+                    ? "rgba(182,0,168,0.14)"
+                    : "rgba(215,226,234,0.04)",
+                  color: "#D7E2EA",
+                  cursor: "pointer",
+                  transition: "border-color 0.2s, background 0.2s, transform 0.2s",
+                }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(182,0,168,0.6)"; e.currentTarget.style.background = "rgba(182,0,168,0.12)"; e.currentTarget.style.transform = "scale(1.1)"; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor = isAdminAuthenticated ? "rgba(182,0,168,0.65)" : "rgba(215,226,234,0.2)"; e.currentTarget.style.background = isAdminAuthenticated ? "rgba(182,0,168,0.14)" : "rgba(215,226,234,0.04)"; e.currentTarget.style.transform = "scale(1)"; }}
+              >
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                {isAdminAuthenticated && (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: "3px",
+                      right: "3px",
+                      width: "8px",
+                      height: "8px",
+                      borderRadius: "50%",
+                      background: "#10B981",
+                      boxShadow: "0 0 8px #10B981",
+                    }}
+                  />
+                )}
+              </button>
             </div>
           </div>
         </FadeIn>
@@ -1090,6 +1310,21 @@ function ContactSection() {
    ROOT APP
 ───────────────────────────────────────────────────────────── */
 export default function App() {
+  const [projects, setProjects] = useState(() => loadSavedProjects());
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
+    try {
+      return sessionStorage.getItem(STORAGE_KEYS.ADMIN_AUTH) === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const handleSaveProjects = (nextProjects) => {
+    setProjects(nextProjects);
+    saveProjects(nextProjects);
+  };
+
   return (
     <div style={{ background: "#0C0C0C" }}>
       <GlobalStyles />
@@ -1106,11 +1341,22 @@ export default function App() {
       <div className="h-16 sm:h-20 md:h-32 flex items-center justify-center" style={{ background: "#0C0C0C" }}>
         <div style={{ width: "clamp(60px, 20vw, 120px)", height: "2px", borderRadius: "2px", background: "linear-gradient(90deg, transparent, rgba(182,0,168,0.4), rgba(118,33,176,0.4), transparent)" }} />
       </div>
-      <ProjectsSection />
+      <ProjectsSection projects={projects} />
       <div className="h-16 sm:h-20 md:h-32 flex items-center justify-center" style={{ background: "#0C0C0C" }}>
         <div style={{ width: "clamp(80px, 25vw, 160px)", height: "2px", borderRadius: "2px", background: "linear-gradient(90deg, transparent, rgba(182,0,168,0.5), rgba(118,33,176,0.5), transparent)" }} />
       </div>
-      <ContactSection />
+      <ContactSection
+        onOpenAdmin={() => setIsAdminOpen(true)}
+        isAdminAuthenticated={isAdminAuthenticated}
+      />
+      <AdminModal
+        isOpen={isAdminOpen}
+        onClose={() => setIsAdminOpen(false)}
+        currentProjects={projects}
+        onSaveProjects={handleSaveProjects}
+        isAuthenticated={isAdminAuthenticated}
+        onAuthChange={setIsAdminAuthenticated}
+      />
     </div>
   );
 }
