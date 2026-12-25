@@ -988,20 +988,6 @@ function ProjectsSection({ projects }) {
         </h2>
       </FadeIn>
 
-      {/* Top carousel bar */}
-      {projects.length > 0 && (
-        <div style={{ marginBottom: "clamp(1.5rem, 3vw, 2.5rem)" }}>
-          <CarouselControls
-            currentPage={safePage}
-            totalPages={totalPages}
-            startIdx={startIdx}
-            endIdx={endIdx}
-            totalProjects={projects.length}
-            onGoToPage={handleGoToPage}
-          />
-        </div>
-      )}
-
       {/* Carousel slide viewport */}
       <AnimatePresence mode="wait" custom={pageState.direction}>
         <motion.div
@@ -1023,8 +1009,8 @@ function ProjectsSection({ projects }) {
         </motion.div>
       </AnimatePresence>
 
-      {/* Bottom carousel bar (when more than 1 page) */}
-      {totalPages > 1 && (
+      {/* Single pagination bar */}
+      {projects.length > 0 && (
         <div style={{ marginTop: "clamp(1rem, 2.5vw, 2rem)" }}>
           <CarouselControls
             currentPage={safePage}

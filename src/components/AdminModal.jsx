@@ -385,7 +385,7 @@ function AdminModalContent({
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="shahikhan2022@gmail.com"
+                    placeholder="Enter your email"
                     autoFocus
                     style={{
                       width: "100%",
@@ -422,7 +422,7 @@ function AdminModalContent({
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter password"
+                      placeholder="Enter your password"
                       style={{
                         width: "100%",
                         padding: "0.8rem 3.5rem 0.8rem 1rem",
